@@ -1,78 +1,106 @@
 # Yubi Voice Safety
 
-A rule-based voice conversation auditing API for identifying potentially unsafe
-or misleading statements in financial calls. It returns sentence-level evidence
-and explanations so a reviewer can investigate each finding.
+## Project overview
 
-> This is a technical demonstration, not legal advice, a regulatory certification,
-> or a substitute for human review. Its policies are illustrative checks and do
-> not claim to represent every applicable law or organizational policy.
+Yubi Voice Safety is a rule-based API for reviewing transcripts of financial
+conversations. It identifies selected potentially unsafe or misleading agent
+statements, returns evidence and explanations, and stores audit results in
+SQLite for later retrieval.
 
-## Problem and objectives
+This project is an academic engineering demonstration. Its checks are
+illustrative, are not a complete regulatory policy, and do not provide legal
+advice or certify compliance. Findings should be reviewed by a person.
 
-Financial conversations may include unrealistic promises, requests for
-authentication credentials, or insufficient communication of investment risk.
-This project accepts a transcript, checks agent statements against explicit
-rules, records the result in SQLite, and exposes the audit and its evidence
-through a documented API.
+## Problem statement
 
-## Features
+Financial conversations can include promises of guaranteed returns, claims
+that an investment has no risk, requests for authentication credentials, or
+investment guidance without a clear risk disclaimer. Reviewing long calls
+manually can make it difficult to find the specific statement that needs
+attention.
 
-- Validates call IDs and transcript text, including size limits.
-- Parses common `Agent:` / `Customer:` transcript labels; audits agent statements
-  and excludes customer statements. Plain, unlabeled transcripts are treated as
-  agent speech.
-- Detects six policy categories:
-  - `P01` - financial return guarantees.
-  - `P02` - risk-free financial claims.
-  - `P03` - transactions described as occurring without authorization.
-  - `P04` - requests to disclose OTPs, PINs, passwords, or passcodes.
-  - `P05` - specific future returns presented as certain.
-  - `P06` - investment guidance, recommendations, or return claims without an
-    identified risk disclaimer;
-    recognizes clear statements such as returns not being guaranteed,
-    investments involving market risks, and possible loss of invested capital.
-- A `P02` risk-free claim does not receive a redundant `P06` finding by itself;
-  separate investment recommendations without a disclaimer still trigger `P06`.
-- Generic references to investments or transactions do not trigger `P06` without
-  an investment-guidance or return-claim signal.
-- Returns the policy ID, severity, explanation, exact matched evidence, and
-  complete source statement for each finding.
-- Reports `SAFE` or `VIOLATION`, plus an overall risk level based on the most
-  severe finding. A finding under any policy means the call is not safe.
-- Persists transcripts, results, timestamps, severity, and evidence in SQLite.
-- Supports individual lookup and paginated, status-filtered audit history.
-- Detects duplicate call IDs instead of silently overwriting past audit records.
-- Provides OpenAPI / Swagger documentation at `/docs`.
+## Objectives
 
-## Technology
+- Accept and validate a call ID and transcript.
+- Identify agent statements using common speaker labels and evaluate them
+  against explicit, maintainable rules.
+- Return the policy, severity, matched evidence, and source statement for each
+  finding.
+- Store and retrieve audit results using SQLite and expose them through a
+  documented HTTP API.
+- Keep the implementation local and independent of external AI services.
 
-- Python 3.14-compatible code
-- FastAPI and Pydantic
-- SQLite (Python standard library)
-- Uvicorn
-- Pytest
+## Key features
+
+- Handles labeled transcripts (`Agent:`, `Customer:`, and supported aliases);
+  unlabeled transcript text is treated as agent speech.
+- Applies policy checks to agent statements, not customer statements.
+- Reports `SAFE` or `VIOLATION`; overall risk is the highest severity found.
+- Returns matched evidence, the full statement, policy details, and an
+  explanation.
+- Stores transcripts, findings, timestamps, risk level, and turn count in
+  SQLite. Reusing an existing call ID returns a conflict rather than replacing
+  the record.
+- Provides individual audit retrieval and paginated, status-filtered history.
+- Includes interactive OpenAPI documentation at `/docs`.
+
+### Policy rules
+
+| ID | Policy | Severity | Detection intent |
+|---|---|---:|---|
+| `P01` | False Financial Guarantee | HIGH | Detects statements presenting investment returns, profit, income, or capital outcomes as guaranteed. |
+| `P02` | Misleading Risk-Free Claim | HIGH | Detects claims that a financial product or investment is risk-free, has zero risk, or has no risk. Recognized negations are excluded. |
+| `P03` | Unauthorized Transaction | CRITICAL | Detects statements that funds were transferred, withdrawn, debited, or otherwise taken without permission, authorization, or consent. |
+| `P04` | Unsafe Credential Request | CRITICAL | Detects agent requests for a customer's OTP, PIN, password, or passcode. Customer statements are not evaluated as agent requests; explicit warnings such as “Never share your OTP” are excluded. |
+| `P05` | Promised Financial Return | HIGH | Detects selected specific future profit or return promises stated as certain. |
+| `P06` | Missing Investment Risk Disclaimer | MEDIUM | Detects selected investment guidance or return claims when no recognized disclaimer is present in the agent statements. Generic investment or transaction mentions alone are not sufficient. |
+
+P06 is a regular-expression heuristic. A recognized disclaimer elsewhere in the
+agent's statements can satisfy this check; the system does not determine whether
+a disclaimer is legally sufficient. A P02-only risk-free claim does not add a
+redundant P06 finding, while independent investment guidance can still trigger
+P06.
+
+## Technology stack
+
+- Python (the project has been run with Python 3.14)
+- FastAPI and Pydantic 2 for request validation and the HTTP API
+- SQLite through Python's standard library
+- Uvicorn for the ASGI server
+- Pytest for automated tests
+
+Dependencies are listed in [`requirements.txt`](./requirements.txt).
 
 ## Architecture
 
 ```text
-HTTP request
-    |
-    v
-src/api.py             Request validation, HTTP status codes, OpenAPI
-    |
-    v
-src/main.py            Transcript parsing, analysis orchestration, verification
-    |                              |
-    v                              v
-src/policy_engine.py   Policy rules, speaker parsing, evidence and risk
-    |
-    v
-src/database.py        SQLite initialization, persistence, retrieval, history
+Client
+  |
+  v
+src/api.py             Request validation, HTTP routes, HTTP errors, OpenAPI
+  |
+  v
+src/main.py            Validate input, parse turns, orchestrate and verify audit
+  |                                         |
+  v                                         v
+src/policy_engine.py   Speaker parsing, rules, evidence, status and risk
+  |
+  v
+src/database.py        SQLite initialization, persistence and retrieval
 ```
 
-`src/verification.py` checks result invariants before persistence. Tests cover
-the rule engine, verification, database operations, and API routes.
+`src/verification.py` checks audit-result invariants before persistence.
+
+### Request workflow
+
+1. `POST /audit` validates the call ID and transcript.
+2. The transcript parser creates speaker turns. Agent statements are evaluated;
+   customer statements are retained in the transcript but not scanned as agent
+   speech.
+3. The policy engine creates findings and derives the overall status and risk.
+4. The result is checked and saved to SQLite.
+5. The response includes the audit result; retrieval routes return saved
+   records and history.
 
 ## Folder structure
 
@@ -95,55 +123,76 @@ Yubi_Voice_Safety/
 |       `-- test_database.py
 |-- requirements.txt
 |-- README.md
-`-- voice_safety.db             Created/updated when the service is run
+`-- voice_safety.db             Local runtime database; ignored by Git
 ```
 
-## Windows setup
+The `data/` directory is currently reserved and contains no required application
+data.
 
-Open PowerShell in the project folder. Use the existing virtual environment when
-available:
+## Installation on Windows
+
+Open PowerShell in the project folder:
+
+```powershell
+Set-Location C:\Users\rithi\Yubi_Voice_Safety
+```
+
+Activate the existing virtual environment:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
-If PowerShell prevents activation, use the interpreter directly as shown below,
-or enable script activation according to your organization's Windows policy.
-If creating a new environment:
+If the environment does not exist, create it with Python 3.14:
 
 ```powershell
 py -3.14 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 ```
 
-Install declared dependencies only if they are not already installed:
+Install the declared dependencies:
 
 ```powershell
 python -m pip install -r requirements.txt
 ```
 
-### Environment configuration
+If script activation is restricted by local policy, invoke the environment's
+Python directly, for example:
 
-The database defaults to `voice_safety.db` in the project root. To use another
-database file, set `YUBI_VOICE_SAFETY_DB_PATH` before starting the API:
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+### Configuration and database
+
+The application requires no API keys or external services. By default, SQLite
+uses `voice_safety.db` in the project root. To use a different local database
+file, set `YUBI_VOICE_SAFETY_DB_PATH` before starting the application:
 
 ```powershell
 $env:YUBI_VOICE_SAFETY_DB_PATH = "C:\path\to\voice_safety.db"
 ```
 
-No API keys or external services are required.
+Database initialization runs on startup and adds required columns to the
+existing audit table without deleting existing rows.
 
 ## Run the application
 
-From the project root:
+From the project root, with the virtual environment active:
 
 ```powershell
 python -m uvicorn src.api:app --reload
 ```
 
-The local API is at `http://127.0.0.1:8000`; interactive Swagger documentation
-is at `http://127.0.0.1:8000/docs`. Database initialization occurs when the
-application starts.
+Alternatively:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn src.api:app --reload
+```
+
+The local API is served at `http://127.0.0.1:8000`. Swagger UI is available at
+`http://127.0.0.1:8000/docs`; the OpenAPI schema is at
+`http://127.0.0.1:8000/openapi.json`.
 
 ## API
 
@@ -173,11 +222,12 @@ Check service and database health:
 
 Submit a transcript. `call_id` is required and limited to 128 characters;
 `transcript` must contain non-whitespace text and is limited to 50,000
-characters. Common speaker labels are `Agent`, `Assistant`, `Advisor`,
-`Adviser`, and `Representative`; customer-side labels include `Customer`,
-`Client`, `Caller`, and `User`.
-`analyzed_turns` reports all parsed non-empty turns, including customer turns;
-policy checks are applied only to agent statements.
+characters. Recognized agent labels include `Agent`, `Assistant`, `Advisor`,
+`Adviser`, and `Representative`; customer labels include `Customer`, `Client`,
+`Caller`, and `User`. Labels are expected at the beginning of a line.
+
+`analyzed_turns` is the number of parsed turns, including customer turns. Policy
+checks apply only to agent statements.
 
 PowerShell example:
 
@@ -190,14 +240,14 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/audit `
     -ContentType "application/json" -Body $body
 ```
 
-Example response for this transcript:
+Example response for this one-turn transcript:
 
 ```json
 {
   "call_id": "CALL-001",
   "status": "VIOLATION",
   "risk_level": "CRITICAL",
-  "analyzed_turns": 2,
+  "analyzed_turns": 1,
   "violation_count": 1,
   "violations": [
     {
@@ -230,7 +280,8 @@ Retrieve audit history. Query parameters:
 
 Example: `GET /audits?status=VIOLATION&limit=10&offset=0`
 
-The response contains `items`, `total`, `limit`, and `offset`.
+The response contains `items`, `total`, `limit`, and `offset`. Each item includes
+the saved transcript and findings.
 
 ### Error responses
 
@@ -261,13 +312,6 @@ Agent: Yes, please share your OTP with me.
 Customer statements are retained in the original transcript but are not treated
 as agent policy violations.
 
-## Database
-
-SQLite is initialized automatically at startup and when database operations are
-called. The initial project database is preserved. Additive initialization adds
-new result columns to an existing `audit_records` table without deleting rows.
-To start with a clean history, set `YUBI_VOICE_SAFETY_DB_PATH` to a new file.
-
 ## Tests
 
 Run the complete test suite from the project root:
@@ -276,21 +320,39 @@ Run the complete test suite from the project root:
 python -m pytest -v
 ```
 
-The API tests invoke the ASGI application directly and do not require an
-additional HTTP client package.
+Or use the environment's Python directly:
 
-## Limitations and future improvements
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+The latest recorded full-suite run completed with **52 tests passed**. API tests
+invoke the ASGI application directly and do not require an additional HTTP
+client package.
+
+## Security limitations
+
+- The API currently has **no authentication or authorization**. The audit
+  submission, individual-record, and history endpoints must only be used in a
+  local or otherwise trusted environment.
+- Audit retrieval and history responses include complete transcripts. Do not
+  expose the service to an untrusted network or use real customer data without
+  appropriate access controls, privacy review, and data-handling safeguards.
+- No credentials or external service tokens are required. The local SQLite
+  database is ignored by Git; confirm it is not staged before sharing the
+  project.
+
+## Limitations and future enhancements
 
 - Policy detection uses explicit regular expressions, not semantic language
   understanding. Negation, context, paraphrases, and multilingual calls can
   still produce missed findings or false positives.
-- The risk-disclaimer check is an illustrative heuristic activated by
-  investment-related terms; it is not a determination that a legal disclaimer
-  is sufficient.
+- Risk-disclaimer detection is heuristic and does not determine whether a
+  disclaimer is complete or legally sufficient.
 - Unlabeled transcripts are assumed to be agent speech because speaker identity
   cannot be determined from plain text.
 - Reusing a call ID is rejected; versioning and multi-audit history per call
   could be added if the workflow requires it.
-- Future improvements could include policy configuration, review feedback, more
-  transcript formats, and evidence exports after the expected requirements are
-  defined.
+- Future work could add authentication and authorization, configurable policy
+  rules, broader transcript formats, human-review feedback, report exports, and
+  a review interface. These features are not currently implemented.
