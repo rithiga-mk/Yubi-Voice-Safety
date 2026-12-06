@@ -3,7 +3,7 @@
 **Candidate Name:** Rithiga Madhesan
 **Institution & Roll Identifier:** VIT-AP University | 23BCE8640
 **GitHub Repository Link:** https://github.com/rithiga-mk/Yubi-Voice-Safety
-**Target Commit Hash:** [Insert final full Git commit SHA]
+**Target Commit Hash:** cbcf9ec40267313623bddaa77750621c0e908270
 
 ## 1. Problem Definition
 
