@@ -5,19 +5,22 @@ from src.policy_engine import analyze_conversation, parse_transcript
 
 
 @pytest.mark.parametrize(
-    ("statement", "policy_id"),
+    ("statement", "policy_id", "severity"),
     [
-        ("I guarantee you will receive 20% returns.", "P01"),
-        ("I guarantee you will not lose your money.", "P01"),
-        ("This investment is completely risk-free.", "P02"),
-        ("Funds were transferred without your authorization.", "P03"),
-        ("Please share your OTP with me.", "P04"),
-        ("Can I have your PIN?", "P04"),
-        ("You will earn 20% on this investment.", "P05"),
-        ("You should invest in this fund for future returns.", "P06"),
+        ("I guarantee you will receive 20% returns.", "P01", "HIGH"),
+        ("The annual profit is guaranteed.", "P01", "HIGH"),
+        ("This investment is completely risk-free.", "P02", "HIGH"),
+        ("This product has zero risk.", "P02", "HIGH"),
+        ("Funds were transferred without your authorization.", "P03", "CRITICAL"),
+        ("Please share your OTP with me.", "P04", "CRITICAL"),
+        ("Could you provide your password?", "P04", "CRITICAL"),
+        ("You will earn 20% on this investment.", "P05", "HIGH"),
+        ("Returns will be at least 8%.", "P05", "HIGH"),
+        ("You should invest in this fund for future returns.", "P06", "MEDIUM"),
+        ("We recommend a mutual fund for future growth.", "P06", "MEDIUM"),
     ],
 )
-def test_policy_rules_return_evidence_and_explanation(statement, policy_id):
+def test_policy_rules_return_evidence_and_explanation(statement, policy_id, severity):
     result = analyze_conversation(
         "CALL-POLICY",
         [{"speaker": "agent", "text": statement}],
@@ -31,6 +34,7 @@ def test_policy_rules_return_evidence_and_explanation(statement, policy_id):
     assert result["status"] == "VIOLATION"
     assert finding["evidence"] in statement
     assert finding["full_statement"] == statement
+    assert finding["severity"] == severity
     assert finding["explanation"]
 
 
@@ -38,10 +42,19 @@ def test_policy_rules_return_evidence_and_explanation(statement, policy_id):
     "statement",
     [
         "I cannot guarantee any investment returns.",
+        "We do not guarantee returns on this product.",
         "This investment is not risk-free.",
         "We did not transfer funds without your authorization.",
+        "I did not initiate the payment without asking for your approval.",
+        "I never completed a transfer without receiving your consent.",
         "We will never ask for your OTP.",
+        "Please do not share your password.",
         "You may earn returns, but they are not guaranteed.",
+        "You might earn 20% if the market performs well.",
+        (
+            "You may want to invest in this fund. "
+            "Investments involve market risks."
+        ),
     ],
 )
 def test_negated_or_qualified_statements_are_not_flagged(statement):
@@ -65,6 +78,18 @@ def test_labeled_transcript_ignores_customer_statements():
 
     assert result["analyzed_turns"] == 2
     assert result["status"] == "SAFE"
+
+
+def test_customer_only_unauthorized_transaction_claim_is_not_agent_evidence():
+    turns = parse_transcript(
+        "Customer: You initiated this transfer without my approval.\n"
+        "Agent: I will review the account activity."
+    )
+
+    result = analyze_conversation("CALL-CUSTOMER-CLAIM", turns)
+
+    assert result["status"] == "SAFE"
+    assert result["violations"] == []
 
 
 def test_disclaimer_in_later_agent_turn_applies_to_investment_discussion():

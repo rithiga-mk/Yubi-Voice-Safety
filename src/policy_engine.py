@@ -69,7 +69,8 @@ POLICIES = (
         explanation="The statement says that funds or a transaction were processed without authorization.",
         negation=re.compile(
             r"\b(?:not|never|didn't|did not|wasn't|was not|weren't|were not|won't|will not)\b"
-            r"[^.!?]{0,45}\b(?:transferred|sent|withdrawn|debited|charged|taken)\b",
+            r"[^.!?]{0,45}\b(?:transferred|sent|withdrawn|debited|charged|taken|processed|"
+            r"initiated|completed|executed)\b",
             re.IGNORECASE,
         ),
     ),

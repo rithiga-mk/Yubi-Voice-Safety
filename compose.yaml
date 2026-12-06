@@ -1,0 +1,12 @@
+services:
+  api:
+    build: .
+    ports:
+    - "127.0.0.1:8001:8000"
+    environment:
+      YUBI_VOICE_SAFETY_DB_PATH: /data/voice_safety.db
+    volumes:
+      - voice-safety-data:/data
+
+volumes:
+  voice-safety-data:

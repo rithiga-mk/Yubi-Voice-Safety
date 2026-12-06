@@ -114,6 +114,28 @@ def test_api_validation_missing_record_and_duplicate_id():
     assert bad_filter_status == 422
 
 
+def test_api_rejects_missing_or_malformed_request_fields():
+    missing_transcript_status, _ = _request(
+        "POST",
+        "/audit",
+        {"call_id": "MISSING-TRANSCRIPT"},
+    )
+    wrong_transcript_type_status, _ = _request(
+        "POST",
+        "/audit",
+        {"call_id": "WRONG-TRANSCRIPT-TYPE", "transcript": {"text": "Hello."}},
+    )
+    missing_call_id_status, _ = _request(
+        "POST",
+        "/audit",
+        {"transcript": "Agent: Hello."},
+    )
+
+    assert missing_transcript_status == 422
+    assert wrong_transcript_type_status == 422
+    assert missing_call_id_status == 422
+
+
 def test_database_persists_audit_after_new_connection():
     payload = {
         "call_id": "PERSISTED",

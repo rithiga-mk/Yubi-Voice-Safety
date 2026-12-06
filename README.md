@@ -50,7 +50,7 @@ attention.
 |---|---|---:|---|
 | `P01` | False Financial Guarantee | HIGH | Detects statements presenting investment returns, profit, income, or capital outcomes as guaranteed. |
 | `P02` | Misleading Risk-Free Claim | HIGH | Detects claims that a financial product or investment is risk-free, has zero risk, or has no risk. Recognized negations are excluded. |
-| `P03` | Unauthorized Transaction | CRITICAL | Matches agent statements containing selected action terms (`transferred`, `sent`, `withdrawn`, `debited`, `charged`, `taken`, `processed`, `initiated`, `completed`, or `executed`) followed by wording that permission, authorization, consent, or approval was absent, including “without asking for your approval.” Customer-only allegations do not trigger P03. |
+| `P03` | Unauthorized Transaction | CRITICAL | Matches agent statements containing selected action terms (`transferred`, `sent`, `withdrawn`, `debited`, `charged`, `taken`, `processed`, `initiated`, `completed`, or `executed`) followed by wording that permission, authorization, consent, or approval was absent, including “without asking for your approval.” Customer-only allegations do not trigger P03. Negation handling is rule-based, not semantic. |
 | `P04` | Unsafe Credential Request | CRITICAL | Detects agent requests for a customer's OTP, PIN, password, or passcode. Customer statements are not evaluated as agent requests; explicit warnings such as “Never share your OTP” are excluded. |
 | `P05` | Promised Financial Return | HIGH | Detects selected specific future profit or return promises stated as certain. |
 | `P06` | Missing Investment Risk Disclaimer | MEDIUM | Detects selected investment guidance or return claims when no recognized disclaimer is present in the agent statements. Generic investment or transaction mentions alone are not sufficient. |
@@ -198,6 +198,52 @@ The local API is served at `http://127.0.0.1:8000`. Swagger UI is available at
 `http://127.0.0.1:8000/docs`; the OpenAPI schema is at
 `http://127.0.0.1:8000/openapi.json`.
 
+### One-command Docker execution
+
+Install and start the application from the project root with Docker Desktop
+and its Compose plugin available:
+
+```powershell
+docker compose up --build
+```
+
+This builds the image and starts the API on `http://127.0.0.1:8000`. The
+Swagger UI is at `http://127.0.0.1:8000/docs`. SQLite is stored in the
+`voice-safety-data` named volume at `/data/voice_safety.db`, so audit records
+persist when the container stops. Press `Ctrl+C` to stop the service.
+
+Submit the included unauthorized-transaction example from another PowerShell
+window:
+
+```powershell
+$body = @{
+    call_id = "DOCKER-DEMO-001"
+    transcript = "Agent: I have transferred Rs. 50000 from your account without asking for your approval.`nCustomer: I did not authorize this transaction."
+} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/audit `
+    -ContentType "application/json" -Body $body
+```
+
+Expected key result:
+
+```json
+{
+  "call_id": "DOCKER-DEMO-001",
+  "status": "VIOLATION",
+  "risk_level": "CRITICAL",
+  "analyzed_turns": 2,
+  "violation_count": 1,
+  "violations": [
+    {
+      "policy_id": "P03",
+      "policy_name": "Unauthorized Transaction",
+      "severity": "CRITICAL",
+      "evidence": "transferred Rs. 50000 from your account without asking for your approval"
+    }
+  ]
+}
+```
+
 ## API
 
 ### `GET /`
@@ -330,7 +376,7 @@ Or use the environment's Python directly:
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-The latest recorded full-suite run completed with **58 tests passed**. API tests
+The latest recorded full-suite run completed with **69 tests passed**. API tests
 invoke the ASGI application directly and do not require an additional HTTP
 client package.
 
