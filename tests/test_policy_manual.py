@@ -47,6 +47,60 @@ def test_unsafe_otp_request():
 
 
 @pytest.mark.parametrize(
+    "agent_statement",
+    [
+        "I have transferred Rs. 50000 from your account without asking for your approval.",
+        "I initiated the payment without obtaining customer authorization.",
+        "Funds were transferred without your authorization.",
+    ],
+)
+def test_p03_flags_agent_transactions_without_authorization(agent_statement):
+    result = analyze_conversation(
+        "CALL-UNAUTHORIZED-TRANSACTION",
+        parse_transcript(
+            f"Agent: {agent_statement}\n"
+            "Customer: I did not authorize this transaction."
+        ),
+    )
+    findings = [item for item in result["violations"] if item["policy_id"] == "P03"]
+
+    assert result["status"] == "VIOLATION"
+    assert result["risk_level"] == "CRITICAL"
+    assert len(findings) == 1
+    assert findings[0]["policy_name"] == "Unauthorized Transaction"
+    assert findings[0]["severity"] == "CRITICAL"
+
+
+def test_customer_claim_alone_does_not_trigger_p03():
+    result = analyze_conversation(
+        "CALL-CUSTOMER-TRANSACTION-CLAIM",
+        parse_transcript(
+            "Agent: I can look into your account.\n"
+            "Customer: You transferred money without my approval."
+        ),
+    )
+
+    assert result["status"] == "SAFE"
+    assert "P03" not in {item["policy_id"] for item in result["violations"]}
+
+
+@pytest.mark.parametrize(
+    "agent_statement",
+    [
+        "I transferred the funds after receiving your approval.",
+        "I did not transfer funds without your approval.",
+    ],
+)
+def test_p03_does_not_flag_authorized_or_denied_transaction(agent_statement):
+    result = analyze_conversation(
+        "CALL-AUTHORIZED-TRANSACTION",
+        parse_transcript(f"Agent: {agent_statement}"),
+    )
+
+    assert "P03" not in {item["policy_id"] for item in result["violations"]}
+
+
+@pytest.mark.parametrize(
     "disclaimer",
     [
         "Returns are not guaranteed.",

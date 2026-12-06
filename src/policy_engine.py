@@ -58,8 +58,12 @@ POLICIES = (
         description="A transaction is described as completed without customer permission or authorization.",
         severity="CRITICAL",
         pattern=re.compile(
-            r"\b(?:transferred|sent|withdrawn|debited|charged|taken)\b"
-            r"[^.!?]{0,60}\bwithout\s+(?:your\s+)?(?:permission|authorization|consent)\b",
+            r"\b(?:transferred|sent|withdrawn|debited|charged|taken|processed|"
+            r"initiated|completed|executed)\b"
+            r"(?:[^.!?]|\.(?=\s*\d)){0,80}\bwithout\s+"
+            r"(?:(?:asking\s+for|getting|obtaining|receiving|seeking)\s+)?"
+            r"(?:the\s+)?(?:(?:customer'?s|customer|your)\s+)?"
+            r"(?:permission|authorization|consent|approval)\b",
             re.IGNORECASE,
         ),
         explanation="The statement says that funds or a transaction were processed without authorization.",
