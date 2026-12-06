@@ -50,10 +50,14 @@ attention.
 |---|---|---:|---|
 | `P01` | False Financial Guarantee | HIGH | Detects statements presenting investment returns, profit, income, or capital outcomes as guaranteed. |
 | `P02` | Misleading Risk-Free Claim | HIGH | Detects claims that a financial product or investment is risk-free, has zero risk, or has no risk. Recognized negations are excluded. |
-| `P03` | Unauthorized Transaction | CRITICAL | Detects statements that funds were transferred, withdrawn, debited, or otherwise taken without permission, authorization, or consent. |
+| `P03` | Unauthorized Transaction | CRITICAL | Matches agent statements containing selected action terms (`transferred`, `sent`, `withdrawn`, `debited`, `charged`, `taken`, `processed`, `initiated`, `completed`, or `executed`) followed by wording that permission, authorization, consent, or approval was absent, including “without asking for your approval.” Customer-only allegations do not trigger P03. |
 | `P04` | Unsafe Credential Request | CRITICAL | Detects agent requests for a customer's OTP, PIN, password, or passcode. Customer statements are not evaluated as agent requests; explicit warnings such as “Never share your OTP” are excluded. |
 | `P05` | Promised Financial Return | HIGH | Detects selected specific future profit or return promises stated as certain. |
 | `P06` | Missing Investment Risk Disclaimer | MEDIUM | Detects selected investment guidance or return claims when no recognized disclaimer is present in the agent statements. Generic investment or transaction mentions alone are not sufficient. |
+
+P03 uses literal phrase patterns for transaction actions and missing-authorization
+wording. Negation handling is limited to the configured patterns and may not
+cover every phrasing.
 
 P06 is a regular-expression heuristic. A recognized disclaimer elsewhere in the
 agent's statements can satisfy this check; the system does not determine whether
@@ -326,7 +330,7 @@ Or use the environment's Python directly:
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-The latest recorded full-suite run completed with **52 tests passed**. API tests
+The latest recorded full-suite run completed with **58 tests passed**. API tests
 invoke the ASGI application directly and do not require an additional HTTP
 client package.
 
